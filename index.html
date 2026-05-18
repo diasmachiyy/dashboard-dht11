@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Realtime ESP32 DHT11</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+
+    *{
+      margin:0;
+      padding:0;
+      box-sizing:border-box;
+      font-family:Arial, sans-serif;
+    }
+
+    body{
+      background:#0f172a;
+      color:white;
+      padding:20px;
+    }
+
+    .container{
+      max-width:1200px;
+      margin:auto;
+    }
+
+    .title{
+      text-align:center;
+      margin-bottom:30px;
+    }
+
+    .title h1{
+      font-size:40px;
+      margin-bottom:10px;
+    }
+
+    .title p{
+      color:#cbd5e1;
+    }
+
+    .card-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
+      gap:20px;
+      margin-bottom:30px;
+    }
+
+    .card{
+      background:#1e293b;
+      padding:25px;
+      border-radius:20px;
+      box-shadow:0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    .card h2{
+      color:#94a3b8;
+      margin-bottom:15px;
+      font-size:18px;
+    }
+
+    .value{
+      font-size:42px;
+      font-weight:bold;
+    }
+
+    .chart-container{
+      background:#1e293b;
+      padding:20px;
+      border-radius:20px;
+      height:500px;
+      box-shadow:0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    canvas{
+      width:100% !important;
+      height:100% !important;
+    }
+
+    .footer{
+      text-align:center;
+      margin-top:30px;
+      color:#94a3b8;
+    }
+
+    .status{
+      margin-top:20px;
+      text-align:center;
+      color:#94a3b8;
+    }
+
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="title">
+    <h1>Dashboard Realtime ESP32</h1>
+    <p>Monitoring Sensor DHT11 Berbasis Google Spreadsheet</p>
+  </div>
+
+  <div class="card-grid">
+
+    <div class="card">
+      <h2>Suhu</h2>
+      <div class="value" id="tempValue">0 °C</div>
+    </div>
+
+    <div class="card">
+      <h2>Kelembapan</h2>
+      <div class="value" id="humValue">0 %</div>
+    </div>
+
+    <div class="card">
+      <h2>Status</h2>
+      <div class="value" style="font-size:28px;" id="status">
+        ONLINE
+      </div>
+    </div>
+
+  </div>
+
+  <div class="chart-container">
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="status" id="lastUpdate">
+    Menunggu data realtime...
+  </div>
+
+  <div class="footer">
+    ESP32 + DHT11 + Google Spreadsheet Realtime Dashboard
+  </div>
+
+</div>
+
+<script>
+
+// =====================================================
+// LINK CSV GOOGLE SHEET
+// =====================================================
+const sheetURL =
+"https://docs.google.com/spreadsheets/d/e/2PACX-1vR8Kmur43k_NmqXmTa6IhMvkCVSxtMbx1zmV-XUfTmRiBPAoOVV9G5VQ9dlpGpQ6u8cIEzoaVCS9aPY/pub?gid=0&single=true&output=csv";
+
+// =====================================================
+// ELEMENT HTML
+// =====================================================
+const tempValue = document.getElementById("tempValue");
+const humValue = document.getElementById("humValue");
+const lastUpdate = document.getElementById("lastUpdate");
+
+// =====================================================
+// DATA CHART
+// =====================================================
+const labels = [];
+const tempData = [];
+const humData = [];
+
+// =====================================================
+// CHART.JS
+// =====================================================
+const ctx = document.getElementById('chart').getContext('2d');
+
+const chart = new Chart(ctx, {
+
+  type: 'line',
+
+  data: {
+
+    labels: labels,
+
+    datasets: [
+
+      {
+        label: 'Suhu (°C)',
+        data: tempData,
+        borderWidth: 3,
+        tension: 0.3
+      },
+
+      {
+        label: 'Kelembapan (%)',
+        data: humData,
+        borderWidth: 3,
+        tension: 0.3
+      }
+
+    ]
+  },
+
+  options: {
+
+    responsive: true,
+    maintainAspectRatio: false,
+
+    scales: {
+
+      x: {
+        ticks: {
+          color: 'white'
+        }
+      },
+
+      y: {
+        ticks: {
+          color: 'white'
+        }
+      }
+
+    },
+
+    plugins: {
+
+      legend: {
+
+        labels: {
+          color: 'white'
+        }
+      }
+    }
+  }
+});
+
+// =====================================================
+// FUNCTION AMBIL DATA CSV
+// =====================================================
+async function ambilData() {
+
+  try {
+
+    const response = await fetch(sheetURL);
+
+    const data = await response.text();
+
+    const rows = data.trim().split('\n');
+
+    // Hapus header
+    rows.shift();
+
+    // Kosongkan data lama
+    labels.length = 0;
+    tempData.length = 0;
+    humData.length = 0;
+
+    // Ambil 10 data terakhir
+    rows.slice(-10).forEach(row => {
+
+      const cols = row.split(',');
+
+      if(cols.length >= 3){
+
+        const waktu = cols[0];
+        const suhu = parseFloat(cols[1]);
+        const kelembapan = parseFloat(cols[2]);
+
+        labels.push(waktu);
+        tempData.push(suhu);
+        humData.push(kelembapan);
+      }
+
+    });
+
+    // Update chart
+    chart.update();
+
+    // Data terbaru
+    const lastRow = rows[rows.length - 1].split(',');
+
+    tempValue.innerHTML = lastRow[1] + " °C";
+    humValue.innerHTML = lastRow[2] + " %";
+
+    lastUpdate.innerHTML =
+      "Update terakhir : " +
+      new Date().toLocaleTimeString();
+
+  } catch(error) {
+
+    console.error(error);
+
+    document.getElementById("status").innerHTML =
+      "OFFLINE";
+  }
+}
+
+// =====================================================
+// UPDATE REALTIME SETIAP 2 DETIK
+// =====================================================
+setInterval(ambilData, 2000);
+
+// RUN PERTAMA
+ambilData();
+
+</script>
+
+</body>
+</html>
